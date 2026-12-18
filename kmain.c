@@ -1,4 +1,7 @@
+//I'vwe decided to dedicate kmain as a file that handles basic output in VGA mode.
+
 extern void run_sum_test(void);
+#include "headerfiles/io.h"
 
 #define FB_BLACK		0
 #define FB_BLUE			1
@@ -20,24 +23,37 @@ extern void run_sum_test(void);
 #define DEFAULT_FG 		FB_BLACK
 #define DEFAULT_BG		FB_LMAGENTA
 
+#define FB_COMMAND_PORT	0x3D4
+#define FB_DATA_PORT	0x3D5
+
+#define FB_HIGH_BYTE_COMMAND	14
+#define FB_LOW_BYTE_COMMAND		15
+
 int addition(int arg1, int arg2){
 	return arg1 + arg2;
 }
 
-void fb_write_cell(unsigned int i, char c, unsigned char fg, unsigned char bg)
+void MOVECURSOR(unsigned short position){
+	outb(FB_COMMAND_PORT, FB_HIGH_BYTE_COMMAND);			//set the framebuffer command port to set the high byte.
+	outb(FB_DATA_PORT, ((position>>8) & 0x00FF));			//set the position, shift so that it matches high byte,
+	outb(FB_COMMAND_PORT, FB_LOW_BYTE_COMMAND);				//set the framebuffer command port to the low byte,
+	outb(FB_DATA_PORT, (position&0x00FF));					//set the position, in the lowbyte,
+}
+
+void WRITECELL(unsigned int i, char c, unsigned char fg, unsigned char bg)
 {
 	char *fb = (char *) 0x000B8000;
 	fb[i] = c;
 	fb[i+1] = ((fg & 0x0F) << 4) | (bg & 0x0F);
 }
 
-void clear(void){
+void CLEAR(void){
 	for(int i = 0; i <= 3999; i+=2){
-		fb_write_cell(i, ' ', DEFAULT_FG, DEFAULT_BG);
+		WRITECELL(i, ' ', DEFAULT_FG, DEFAULT_BG);
 	}
 }
 
-unsigned int string_length(const char* input){
+unsigned int STRINGLENGTH(const char* input){
 	unsigned int length = 0;
 	while(input[length] != '\0'){
 		length++;
@@ -45,15 +61,15 @@ unsigned int string_length(const char* input){
 	return length;
 }
 
-void writeword(const unsigned int offset, const char* input){
-	const unsigned int length = string_length(input);
+void WRITEWORD(const unsigned int offset, const char* input){
+	const unsigned int length = STRINGLENGTH(input);
 	for(unsigned int i = 0; i < length * 2; i+= 2){
-		fb_write_cell(i + offset, input[i/2], DEFAULT_FG, DEFAULT_BG);
+		WRITECELL(i + offset, input[i/2], DEFAULT_FG, DEFAULT_BG);
 	}
 }
 
-char* string_appendchar(char character, char* target){
-	unsigned int length = string_length(target);
+char* STRINGAPPENDCHAR(char character, char* target){
+	unsigned int length = STRINGLENGTH(target);
 	target[length] = character;
 	target[length+1] = '\0';
 	return target;
@@ -72,7 +88,7 @@ how text formatting will work:
 let's just output them for now.
 */
 
-void parsestring(const char* input){
+void PARSESTRING(const char* input){
 	//every function will return a number.
 	//lets for shits and giggles add "calc" as one.
 	// char* COMMAND = "\0";
@@ -101,7 +117,7 @@ void parsestring(const char* input){
 
 	while(input[index] != ' '){
 		//this will recieve the command.
-		string_appendchar(input[index], COMMAND);
+		STRINGAPPENDCHAR(input[index], COMMAND);
 		index++;
 	}
 
@@ -109,7 +125,7 @@ void parsestring(const char* input){
 
 	while(input[index] != ' '){
 		//this will recieve the input numbers.
-		string_appendchar(input[index], NUMARGINPUT);
+		STRINGAPPENDCHAR(input[index], NUMARGINPUT);
 		numarg = input[index] - '0';
 		index++;
 	}
@@ -121,7 +137,7 @@ void parsestring(const char* input){
 		//first check if it's a valid value!
 		if(spacecounter2 + 1 == numarg && input[index] == ' ') break;
 		else if(spacecounter2 + 1 != numarg && input[index] == ' ') spacecounter2++;
-		string_appendchar(input[index], INPUT);
+		STRINGAPPENDCHAR(input[index], INPUT);
 		index++;
 	}
 
@@ -129,7 +145,7 @@ void parsestring(const char* input){
 
 	while(input[index] != ' '){
 		//this will recieve the output number.
-		string_appendchar(input[index], NUMARGOUTPUT);
+		STRINGAPPENDCHAR(input[index], NUMARGOUTPUT);
 		numarg2 = input[index] - '0';
 		index++;
 	}
@@ -141,22 +157,47 @@ void parsestring(const char* input){
 		//first check if it's a valid value!
 		if(spacecounter + 1 == numarg2 && input[index] == '\0') break;
 		else if(spacecounter + 1 != numarg2 && input[index] == ' ') spacecounter++;
-		string_appendchar(input[index], OUTPUT);
+		STRINGAPPENDCHAR(input[index], OUTPUT);
 		index++;
 	}
 
-	writeword(0, COMMAND);
-	writeword(160, NUMARGINPUT);
-	writeword(320, INPUT);
-	writeword(480, NUMARGOUTPUT);
-	writeword(640, OUTPUT);
+	WRITEWORD(0, COMMAND);
+	WRITEWORD(160, NUMARGINPUT);
+	WRITEWORD(320, INPUT);
+	WRITEWORD(480, NUMARGOUTPUT);
+	WRITEWORD(640, OUTPUT);
 
 }
 
+void CLEARROW(unsigned int row){
+	//row is the row we're clearing here.
+	for(int j = 0; j < 160; j+=2){
+		WRITECELL(row*160+j, ' ', DEFAULT_FG, DEFAULT_BG);
+	}
+}
+
+void SCROLL(void){
+	//basically remove everything from the top row.
+	//then shift everything one row down to the top.
+	for(int i = 1; i < 25; i++){
+		for(int j = 0; j < 160; j+=2){
+			char* fb = (char *) 0x000B8000;
+			fb[(i-1) * 160 + j] = fb[i * 160 +j];
+			fb[(i-1) * 160 + j + 1] = fb[(i*160+j)+1];
+		}
+	}
+
+	CLEARROW(24);
+}
+
+
+
 void kmain(void){
-	clear();
-	fb_write_cell(0, 'A', DEFAULT_FG, DEFAULT_BG);
-	parsestring("CALC 2 3 4 1 ADD");
+	CLEAR();
+	WRITECELL(0, 'A', DEFAULT_FG, DEFAULT_BG);
+	PARSESTRING("CALC 2 3 4 1 ADD");
+	SCROLL();
+	MOVECURSOR(0);
 	for(;;){
 	}
 }

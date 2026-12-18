@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+set -e
 
 nasm -f elf32 loader.asm -o buildfiles/loader.o
 nasm -f elf32 io.asm -o buildfiles/io.o

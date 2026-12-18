@@ -1,11 +1,14 @@
-;this is for simple addition function fornow.
-global run_sum_test
-extern addition
+;working on cursor movement
 
+global outb
+
+;outb - sends a byte to an I/O port
+;stack: [esp+8] the data byte
+;		[esp+4]	the I/O port
+;		[esp]	return address
 section .text
-run_sum_test:
-	push dword 4
-	push dword 2
-	call addition
-	add esp, 8
-	ret
+outb:
+	mov al, [esp+8]	;move the data to be sent into al
+	mov dx, [esp+4]	;move the address of I/O into dx
+	out dx, al      ;send the data to the I/O port
+	ret				;return back.
