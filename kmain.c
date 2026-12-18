@@ -2,6 +2,7 @@
 
 extern void run_sum_test(void);
 #include "headerfiles/io.h"
+#include "headerfiles/gdt.h"
 
 #define FB_BLACK		0
 #define FB_BLUE			1
@@ -38,6 +39,7 @@ void MOVECURSOR(unsigned short position){
 	outb(FB_DATA_PORT, ((position>>8) & 0x00FF));			//set the position, shift so that it matches high byte,
 	outb(FB_COMMAND_PORT, FB_LOW_BYTE_COMMAND);				//set the framebuffer command port to the low byte,
 	outb(FB_DATA_PORT, (position&0x00FF));					//set the position, in the lowbyte,
+	//movecursor is for some reason row * 80 + column.
 }
 
 void WRITECELL(unsigned int i, char c, unsigned char fg, unsigned char bg)
@@ -193,6 +195,7 @@ void SCROLL(void){
 
 
 void kmain(void){
+	gdt_init();
 	CLEAR();
 	WRITECELL(0, 'A', DEFAULT_FG, DEFAULT_BG);
 	PARSESTRING("CALC 2 3 4 1 ADD");
